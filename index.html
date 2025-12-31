@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>캐릭터 수박게임 🍉</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+</head>
+<body>
+    <div id="game-wrapper">
+        <aside class="pc-ui left pc-only">
+            <div class="bubble score-bubble">
+                <div class="label">SCORE</div>
+                <div id="pc-score">0</div>
+                <div class="best">BEST <span id="pc-best">0</span></div>
+            </div>
+        </aside>
+
+        <header id="mobile-tablet-ui" class="mobile-tablet-view">
+            <div class="m-bubble"><span>BEST</span><div id="m-best">0</div></div>
+            <div class="m-bubble"><span>SCORE</span><div id="m-score">0</div></div>
+            <div class="m-bubble next">
+                <span>NEXT</span>
+                <div id="m-next-preview" class="fruit-preview"></div>
+            </div>
+            <button class="restart-btn">↺</button>
+        </header>
+
+        <main id="game-container">
+            <div id="cloud-cursor">
+                <div id="current-fruit-preview"></div>
+            </div>
+            <div id="box-outer">
+                <div id="deadline"></div>
+                <canvas id="game-canvas"></canvas>
+            </div>
+        </main>
+
+        <aside class="pc-ui right pc-only">
+            <div class="bubble next-bubble">
+                <div class="label">NEXT</div>
+                <div id="pc-next-preview" class="fruit-preview"></div>
+            </div>
+            <div id="evolution-circle-area">
+                <div class="label" style="position:absolute; top:-25px; width:100%; text-align:center; font-weight:bold; color:#a67c52;">EVOLUTION PATH</div>
+                <div id="evolution-circle-container"></div>
+            </div>
+            <button class="restart-btn pc-only">다시하기</button>
+        </aside>
+    </div>
+    <script src="script.js"></script>
+</body>
+</html>

@@ -1,0 +1,205 @@
+:root {
+    --bg-color: #fce4b3;
+    --text-color: #7a5230;
+    --bubble-bg: rgba(255, 255, 255, 0.6);
+}
+
+body {
+    background-color: var(--bg-color);
+    margin: 0;
+    overflow: hidden;
+    font-family: 'Arial Rounded MT Bold', sans-serif;
+    touch-action: none;
+}
+
+#game-wrapper {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    width: 100vw;
+    height: 100vh;
+    gap: 40px;
+}
+
+/* UI 공통 */
+.bubble {
+    background: var(--bubble-bg);
+    border: 5px solid #fff;
+    border-radius: 50%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 8px 15px rgba(0, 0, 0, 0.05);
+}
+
+.fruit-preview {
+    width: 50px;
+    height: 50px;
+    background-size: contain;
+    background-repeat: no-repeat;
+    background-position: center;
+}
+
+/* PC 전용 */
+@media (min-width: 1025px) {
+    .mobile-tablet-view {
+        display: none;
+    }
+
+    .score-bubble {
+        width: 180px;
+        height: 180px;
+    }
+
+    .next-bubble {
+        width: 130px;
+        height: 130px;
+    }
+
+    #pc-score {
+        font-size: 36px;
+        font-weight: bold;
+        color: var(--text-color);
+    }
+
+    #evolution-circle-area {
+        position: relative;
+        width: 220px;
+        height: 220px;
+        margin-top: 50px;
+        background: var(--bubble-bg);
+        border: 5px solid #fff;
+        border-radius: 50%;
+    }
+
+    .evo-item {
+        position: absolute;
+        width: 35px;
+        height: 35px;
+        background-size: contain;
+        background-repeat: no-repeat;
+        background-position: center;
+        transform: translate(-50%, -50%);
+    }
+
+    .evo-number {
+        position: absolute;
+        top: -5px;
+        right: -5px;
+        background: #fff;
+        color: #a67c52;
+        font-size: 9px;
+        width: 15px;
+        height: 15px;
+        border-radius: 50%;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        border: 1px solid #e9d5a3;
+        font-weight: bold;
+    }
+}
+
+/* Tablet & Mobile */
+@media (max-width: 1024px) {
+    #game-wrapper {
+        flex-direction: column;
+        gap: 0;
+        justify-content: flex-start;
+    }
+
+    .pc-only {
+        display: none;
+    }
+
+    #mobile-tablet-ui {
+        display: flex;
+        gap: 10px;
+        padding: 15px;
+        width: 100%;
+        justify-content: center;
+    }
+
+    .m-bubble {
+        background: var(--bubble-bg);
+        border: 3px solid #fff;
+        border-radius: 20px;
+        padding: 5px 15px;
+        min-width: 65px;
+        text-align: center;
+    }
+
+    .m-bubble span {
+        font-size: 10px;
+        color: #a67c52;
+        display: block;
+    }
+
+    #game-container {
+        transform: scale(0.8);
+        transform-origin: top;
+        margin-top: 10px;
+    }
+}
+
+/* 게임판 및 구름 */
+#game-container {
+    position: relative;
+}
+
+#box-outer {
+    width: 400px;
+    height: 600px;
+    border: 8px solid #e9d5a3;
+    border-top: none;
+    background: rgba(255, 255, 255, 0.15);
+    border-radius: 0 0 20px 20px;
+    position: relative;
+}
+
+#cloud-cursor {
+    position: absolute;
+    top: -85px;
+    width: 110px;
+    height: 80px;
+    background: url('./images/cloud.png') no-repeat center/contain;
+    pointer-events: none;
+    z-index: 200;
+    display: flex;
+    justify-content: center;
+    align-items: flex-end;
+}
+
+#current-fruit-preview {
+    background-size: contain;
+    background-repeat: no-repeat;
+    margin-bottom: -10px;
+}
+
+#deadline {
+    position: absolute;
+    top: 100px;
+    width: 100%;
+    border-top: 2px dashed rgba(255, 0, 0, 0.3);
+}
+
+/* 이펙트 */
+.particle {
+    position: absolute;
+    pointer-events: none;
+    border-radius: 50%;
+    z-index: 1000;
+    transition: transform 0.6s ease-out, opacity 0.6s ease-out;
+}
+
+.restart-btn {
+    background: #ffaa00;
+    border: 3px solid #fff;
+    border-radius: 15px;
+    color: #fff;
+    padding: 10px 20px;
+    cursor: pointer;
+    font-weight: bold;
+    margin-top: 15px;
+}
