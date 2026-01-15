@@ -1,183 +1,403 @@
 const { Engine, Runner, Bodies, Composite, Events } = Matter;
 
-/**
- * [정밀 조정 가이드]
- * 1. size: 캐릭터 '본체'의 실제 충돌 지름입니다. (작을수록 캐릭터끼리 더 밀착됨)
- * 2. renderScale: 이미지 전체 크기 / 캐릭터 본체 크기 비율입니다.
- * - 캐릭터가 히트박스보다 작아서 공중에 떠 보인다면 이 값을 키우세요.
- * - 캐릭터가 벽을 너무 많이 뚫는다면 이 값을 줄이세요.
- */
-const fruitData = [
-    { size: 24, renderScale: 1, image: "./images/카를로타.png", score: 2 },    
-    { size: 40, renderScale: 1, image: "./images/앙코.png", score: 4 },    
-    { size: 56, renderScale: 1, image: "./images/카르티시아.png", score: 8 },    
-    { size: 72, renderScale: 1, image: "./images/금희.png", score: 16 },    
-    { size: 88, renderScale: 1, image: "./images/루파.png", score: 32 },   
-    { size: 104, renderScale: 1, image: "./images/갈브레나.png", score: 64 },   
-    { size: 120, renderScale: 1, image: "./images/젠니.png", score: 128 },  
-    { size: 136, renderScale: 1, image: "./images/파수인.png", score: 256 }, 
-    { size: 152, renderScale: 1, image: "./images/유노.png", score: 512 }, 
-    { size: 170, renderScale: 1, image: "./images/아우구스타.png", score: 1024 }, 
-    { size: 200, renderScale: 1, image: "./images/칸타렐라.png", score: 2048 } 
+const DEBUG_MODE = false; // 히트박스 시각화 여부
+
+const characterData = [
+    { size: 24, score: 2, image: "./images/카를로타.png", renderScale: 1.1 },
+    { size: 40, score: 4, image: "./images/앙코.png", renderScale: 1.1 },
+    { size: 56, score: 8, image: "./images/카르티시아.png", renderScale: 1.1 },
+    { size: 72, score: 16, image: "./images/금희.png", renderScale: 1.1 },
+    { size: 88, score: 32, image: "./images/루파.png", renderScale: 1.1 },
+    { size: 104, score: 64, image: "./images/갈브레나.png", renderScale: 1.1 },
+    { size: 120, score: 128, image: "./images/젠니.png", renderScale: 1.1 },
+    { size: 136, score: 256, image: "./images/파수인.png", renderScale: 1.1 },
+    { size: 152, score: 512, image: "./images/유노.png", renderScale: 1.1 },
+    { size: 168, score: 1024, image: "./images/아우구스타.png", renderScale: 1.1 },
+    { size: 184, score: 2048, image: "./images/칸타렐라.png", renderScale: 1.1 }
 ];
 
-let engine, world, runner;
-let currentFruitType, nextFruitType;
+let engine, world, runner, canvas, ctx;
+let currentCharacterType, nextCharacterType;
 let score = 0, bestScore = parseInt(localStorage.getItem("watermelon-best")) || 0;
-let isClickable = true, currentX = 200, gameOver = false;
+let isClickable = true, currentX = 240, gameOver = false;
+let animationId, overTime = 0;
 
-const canvas = document.getElementById("game-canvas");
-const ctx = canvas.getContext("2d");
-const images = fruitData.map(f => {
+// 게임 플레이 영역
+const GAME_WIDTH = 480;
+const GAME_HEIGHT = 600;
+
+// ==========================================
+// Music Player
+// ==========================================
+let player;
+let isLooping = false;
+const PLAYLISTS = [
+    'OLAK5uy_nWucafcxNq1i70xVWK5reeqWX83QFK8yo',
+];
+let currentPlaylistIndex = 0;
+
+const tag = document.createElement('script');
+tag.src = "https://www.youtube.com/iframe_api";
+const firstScriptTag = document.getElementsByTagName('script')[0];
+firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
+
+function onYouTubeIframeAPIReady() {
+    player = new YT.Player('youtube-player-hidden', {
+        height: '0', width: '0',
+        playerVars: {
+            'listType': 'playlist',
+            'list': PLAYLISTS[currentPlaylistIndex],
+            'autoplay': 0, 'loop': 0
+        },
+        events: { 'onReady': onPlayerReady, 'onStateChange': onPlayerStateChange }
+    });
+}
+
+function onPlayerReady(event) {
+    setupPlayerControls();
+    setTimeout(() => {
+        if (player.getPlaylist()) {
+            createPlaylistUI(player.getPlaylist());
+            const data = player.getVideoData();
+            if (data && data.title) updatePlayerUI(data.video_id, data.title);
+        }
+    }, 1000);
+}
+
+function onPlayerStateChange(event) {
+    const playBtnIcon = document.querySelector("#btn-play i");
+    if (event.data == YT.PlayerState.PLAYING) {
+        playBtnIcon.className = "fa-solid fa-pause";
+        setTimeout(() => {
+            const videoData = player.getVideoData();
+            updatePlayerUI(videoData.video_id, videoData.title);
+            const idx = player.getPlaylistIndex();
+            document.querySelectorAll("#playlist-ul li").forEach((li, i) => {
+                li.classList.toggle("playing", i === idx);
+            });
+        }, 500);
+    } else if (event.data == YT.PlayerState.ENDED) {
+        playBtnIcon.className = "fa-solid fa-play";
+        if (isLooping) player.playVideo();
+    } else {
+        playBtnIcon.className = "fa-solid fa-play";
+    }
+}
+
+function updatePlayerUI(videoId, title) {
+    const safeTitle = (title && title !== "") ? title : "Playing from Sound Archive...";
+    document.getElementById("current-song-title").innerText = safeTitle;
+    if (videoId) {
+        const thumbUrl = `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`;
+        document.getElementById("player-bg-thumb").style.backgroundImage = `url('${thumbUrl}')`;
+    }
+}
+
+function setupPlayerControls() {
+    document.getElementById("btn-loop").addEventListener("click", (e) => {
+        isLooping = !isLooping;
+        e.currentTarget.classList.toggle("active", isLooping);
+    });
+    document.getElementById("btn-prev").addEventListener("click", () => player.previousVideo());
+    document.getElementById("btn-play").addEventListener("click", () => {
+        const state = player.getPlayerState();
+        if (state === YT.PlayerState.PLAYING) player.pauseVideo();
+        else player.playVideo();
+    });
+    document.getElementById("btn-next").addEventListener("click", () => player.nextVideo());
+    const playlistPopup = document.getElementById("playlist-popup");
+    document.getElementById("btn-list").addEventListener("click", () => {
+        playlistPopup.classList.remove("hidden");
+    });
+    document.getElementById("btn-close-list").addEventListener("click", () => {
+        playlistPopup.classList.add("hidden");
+    });
+}
+
+function createPlaylistUI(playlist) {
+    const ul = document.getElementById("playlist-ul");
+    ul.innerHTML = "";
+    if (!playlist) return;
+    playlist.forEach((videoId, index) => {
+        const li = document.createElement("li");
+        const thumb = document.createElement("img");
+        thumb.src = `https://img.youtube.com/vi/${videoId}/default.jpg`;
+        thumb.className = "thumb-img";
+        li.appendChild(thumb);
+        const info = document.createElement("div");
+        info.className = "track-info";
+        const title = document.createElement("span");
+        title.className = "track-title";
+        title.innerText = `Track ${index + 1}`;
+        info.appendChild(title);
+        li.appendChild(info);
+        li.addEventListener("click", () => {
+            player.playVideoAt(index);
+            document.getElementById("playlist-popup").classList.add("hidden");
+        });
+        ul.appendChild(li);
+    });
+}
+
+// ==========================================
+// Game Logic
+// ==========================================
+const images = characterData.map(f => {
     const img = new Image(); img.src = f.image; f.img = img; return img;
 });
 
-Promise.all(images.map(i => new Promise(res => i.onload = res))).then(() => init());
+window.onload = () => {
+    Promise.all(images.map(i => new Promise(res => {
+        if (i.complete) res(); else i.onload = res;
+    }))).then(() => init());
+};
 
 function init() {
-    canvas.width = 400; canvas.height = 600;
-    engine = Engine.create(); world = engine.world;
-    runner = Runner.create(); Runner.run(runner, engine);
+    canvas = document.getElementById("game-canvas");
+    if (!canvas) return;
+    ctx = canvas.getContext("2d");
 
-    // 벽을 아주 두껍게(100) 설정하여 이미지가 커져도 뚫고 나가는 것을 방지
-    const ground = Bodies.rectangle(200, 645, 600, 100, { isStatic: true }); // 바닥을 아래로 내림
-    const wallL = Bodies.rectangle(-50, 300, 100, 600, { isStatic: true });
-    const wallR = Bodies.rectangle(450, 300, 100, 600, { isStatic: true });
-    Composite.add(world, [ground, wallL, wallR]);
+    const dpr = window.devicePixelRatio || 1;
+    // [3. 게임 영역] 확장된 너비 적용
+    canvas.width = GAME_WIDTH * dpr;
+    canvas.height = GAME_HEIGHT * dpr;
+    ctx.scale(dpr, dpr);
 
-    currentFruitType = getRandomType();
-    nextFruitType = getRandomType();
+    engine = Engine.create();
+    world = engine.world;
+    runner = Runner.create();
+    Runner.run(runner, engine);
+
+    const wallOptions = { isStatic: true, friction: 0.1, render: { visible: DEBUG_MODE } };
+
+    // 벽 배치
+    // 중심좌표(x, y), 너비, 높이
+    Composite.add(world, [
+        // 바닥: 중심(240, 610), 너비 600
+        Bodies.rectangle(GAME_WIDTH / 2, GAME_HEIGHT + 10, GAME_WIDTH + 100, 40, wallOptions),
+        // 왼쪽 벽: 중심(-20, 300) -> 0px 지점에 벽면이 오도록
+        Bodies.rectangle(-20, GAME_HEIGHT / 2, 40, GAME_HEIGHT, wallOptions),
+        // 오른쪽 벽: 중심(500, 300) -> 480px 지점에 벽면이 오도록
+        Bodies.rectangle(GAME_WIDTH + 20, GAME_HEIGHT / 2, 40, GAME_HEIGHT, wallOptions)
+    ]);
+
+    currentCharacterType = getRandomType();
+    nextCharacterType = getRandomType();
     setupEvolutionTree();
     updateUI();
+    updateCursorIcon();
 
-    window.addEventListener("contextmenu", e => e.preventDefault());
-    canvas.addEventListener("pointermove", (e) => {
+    const handleMove = (e) => {
+        if (gameOver) return;
         const rect = canvas.getBoundingClientRect();
-        currentX = Math.max(25, Math.min(375, e.clientX - rect.left));
-        document.getElementById("cloud-cursor").style.left = `${currentX - 55}px`;
+        const scaleX = GAME_WIDTH / rect.width;
+        const rawX = (e.clientX - rect.left) * scaleX;
+        const radius = characterData[currentCharacterType].size / 2;
+        // 480px 폭 안에서 이동 제한
+        currentX = Math.max(radius + 6, Math.min((GAME_WIDTH - 6) - radius, rawX));
+
+        const cursor = document.getElementById("cloud-cursor");
+        if (cursor) cursor.style.left = `${currentX}px`;
+    };
+
+    window.addEventListener("pointermove", handleMove);
+    canvas.addEventListener("pointerdown", (e) => {
+        handleMove(e);
+        if (!isClickable || gameOver) return;
+        dropCharacter();
     });
-    canvas.addEventListener("pointerdown", handleDown);
-    document.querySelectorAll(".restart-btn").forEach(btn => btn.onclick = () => location.reload());
 
     Events.on(engine, "collisionStart", handleCollision);
     loop();
 }
 
-function getRandomType() { return Math.floor(Math.random() * 4); }
+function dropCharacter() {
+    isClickable = false;
+    spawnCharacter(currentCharacterType, currentX, 50);
+    currentCharacterType = nextCharacterType;
+    nextCharacterType = getRandomType();
+    updateUI();
+    updateCursorIcon();
+    setTimeout(() => { if (!gameOver) isClickable = true; }, 450);
+}
 
-function setupEvolutionTree() {
-    const container = document.getElementById("evolution-circle-container");
-    if(!container) return;
-    fruitData.forEach((f, i) => {
-        const item = document.createElement("div");
-        item.className = "evo-item";
-        const angle = (i + 1) * 30;
-        const rad = (angle - 90) * (Math.PI / 180);
-        const r = 80;
-        item.style.left = `${110 + r * Math.cos(rad)}px`;
-        item.style.top = `${110 + r * Math.sin(rad)}px`;
-        item.style.backgroundImage = `url('${f.image}')`;
-        const num = document.createElement("div");
-        num.className = "evo-number"; num.innerText = i + 1;
-        item.appendChild(num);
-        container.appendChild(item);
+function spawnCharacter(type, x, y) {
+    const data = characterData[type];
+    const radius = data.size / 2;
+    const safeX = Math.max(radius + 5, Math.min((GAME_WIDTH - 5) - radius, x));
+
+    // 물리엔진 수정 - restitution(탄성) , friction(마찰력)
+    const character = Bodies.circle(safeX, y, radius, {
+        label: "character",
+        restitution: 0.15, 
+        friction: 0.2,     
     });
+    character.characterType = type;
+    Composite.add(world, character);
+}
+
+function updateCursorIcon() {
+    const cursor = document.getElementById("cloud-cursor");
+    if (!cursor) return;
+    cursor.innerHTML = "";
+
+    const data = characterData[currentCharacterType];
+    const img = document.createElement("img");
+    img.src = data.image;
+
+    const drawSize = data.size * (data.renderScale || 1.0);
+    cursor.style.width = `${drawSize}px`;
+    cursor.style.height = `${drawSize}px`;
+    cursor.appendChild(img);
 }
 
 function updateUI() {
-    document.getElementById("pc-score").innerText = score;
-    document.getElementById("m-score").innerText = score;
+    document.getElementById("score-display").innerText = score;
     if (score > bestScore) {
         bestScore = score;
         localStorage.setItem("watermelon-best", bestScore);
     }
-    const pcB = document.getElementById("pc-best"), mB = document.getElementById("m-best");
-    if(pcB) pcB.innerText = bestScore; if(mB) mB.innerText = bestScore;
-
-    const curData = fruitData[currentFruitType];
-    const curPrev = document.getElementById("current-fruit-preview");
-    // 프리뷰도 실제 렌더링 크기에 맞춤
-    const displaySize = curData.size * curData.renderScale;
-    curPrev.style.width = `${displaySize}px`;
-    curPrev.style.height = `${displaySize}px`;
-    curPrev.style.backgroundImage = `url('${curData.image}')`;
-
-    const nextImg = `url('${fruitData[nextFruitType].image}')`;
-    document.getElementById("pc-next-preview").style.backgroundImage = nextImg;
-    document.getElementById("m-next-preview").style.backgroundImage = nextImg;
+    document.getElementById("best-score-display").innerText = bestScore;
+    const nextEl = document.getElementById("next-preview");
+    if (nextEl) nextEl.style.backgroundImage = `url('${characterData[nextCharacterType].image}')`;
 }
 
-function handleDown(e) {
-    if (e.button !== 0 || !isClickable || gameOver) return;
-    const rect = canvas.getBoundingClientRect();
-    if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) return;
+function loop() {
+    ctx.clearRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
 
-    isClickable = false;
-    spawnFruit(currentFruitType, currentX, 40);
-    currentFruitType = nextFruitType;
-    nextFruitType = getRandomType();
-    updateUI();
-    setTimeout(() => { isClickable = true; }, 600);
+    // 가이드라인
+    if (isClickable && !gameOver) {
+        ctx.beginPath();
+        ctx.moveTo(currentX, 50); ctx.lineTo(currentX, GAME_HEIGHT);
+        ctx.setLineDash([5, 5]); ctx.strokeStyle = "rgba(255, 255, 255, 0.3)";
+        ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]);
+    }
+
+    // 데드라인
+    ctx.beginPath();
+    ctx.moveTo(0, 20); ctx.lineTo(GAME_WIDTH, 20);
+    ctx.setLineDash([5, 5]);
+    ctx.strokeStyle = overTime > 60 ? "#ff0000" : "rgba(255, 0, 0, 0)";
+    ctx.lineWidth = 3;
+    ctx.stroke(); ctx.setLineDash([]);
+
+    let isAnyOver = false;
+
+    Composite.allBodies(world).forEach(body => {
+        if (body.label === "character") {
+            const data = characterData[body.characterType];
+            const img = data.img;
+            ctx.save();
+            ctx.translate(body.position.x, body.position.y);
+            ctx.rotate(body.angle);
+
+            const baseSize = data.size * (data.renderScale || 1.0);
+            const ratio = img.width / img.height;
+            let drawW, drawH;
+            if (ratio > 1) { drawW = baseSize; drawH = baseSize / ratio; }
+            else { drawH = baseSize; drawW = baseSize * ratio; }
+
+            ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
+
+            if (DEBUG_MODE) {
+                ctx.beginPath();
+                ctx.ellipse(0, 0, drawW / 2, drawH / 2, 0, 0, Math.PI * 2);
+                ctx.strokeStyle = "rgba(255, 0, 0, 0.8)"; ctx.lineWidth = 2; ctx.stroke();
+            }
+            ctx.restore();
+
+            // 게임 오버 조건
+            if (body.position.y < 40 && Math.abs(body.velocity.y) < 0.2 && body.position.y > -50) {
+                if (isClickable) isAnyOver = true;
+            }
+        }
+    });
+
+    if (isAnyOver) {
+        overTime++;
+        if (overTime > 90) { finishGame(); return; }
+    } else { overTime = Math.max(0, overTime - 5); }
+
+    animationId = requestAnimationFrame(loop);
 }
 
-function spawnFruit(type, x, y) {
-    const data = fruitData[type];
-    const fruit = Bodies.circle(x, y, data.size / 2, { label: "fruit", restitution: 0.3, friction: 0.1 });
-    fruit.fruitType = type;
-    Composite.add(world, fruit);
+function finishGame() {
+    gameOver = true;
+    Runner.stop(runner);
+    cancelAnimationFrame(animationId);
+    // 게임오버 시 박스 상단이 빨갛게 변함
+    document.getElementById("box-outer").style.borderTop = "12px solid red";
+    setTimeout(() => { alert("WAVE ENDED. RESONANCE SCORE: " + score); location.reload(); }, 100);
 }
 
 function handleCollision(event) {
+    if (gameOver) return;
     event.pairs.forEach((pair) => {
         const { bodyA, bodyB } = pair;
-        if (bodyA.label === "fruit" && bodyB.label === "fruit" && bodyA.fruitType === bodyB.fruitType && !bodyA.isRemoving) {
-            const type = bodyA.fruitType;
-            if (type >= fruitData.length - 1) return;
+        if (bodyA.label === "character" && bodyB.label === "character" &&
+            bodyA.characterType === bodyB.characterType && !bodyA.isRemoving && !bodyB.isRemoving) {
+
+            const type = bodyA.characterType;
+            if (type >= characterData.length - 1) return;
+
             bodyA.isRemoving = true; bodyB.isRemoving = true;
-            const pos = { x: (bodyA.position.x + bodyB.position.x)/2, y: (bodyA.position.y + bodyB.position.y)/2 };
+            const pos = { x: (bodyA.position.x + bodyB.position.x) / 2, y: (bodyA.position.y + bodyB.position.y) / 2 };
             Composite.remove(world, bodyA); Composite.remove(world, bodyB);
-            spawnFruit(type + 1, pos.x, pos.y);
+            spawnCharacter(type + 1, pos.x, pos.y);
             createMergeEffect(pos.x, pos.y);
-            score += fruitData[type+1].score;
-            updateUI(); 
+            score += characterData[type + 1].score; updateUI();
         }
     });
 }
 
 function createMergeEffect(x, y) {
     const container = document.getElementById("game-container");
+    if (!container) return;
     for (let i = 0; i < 8; i++) {
         const p = document.createElement("div");
         p.className = "particle";
-        p.style.width = "16px"; p.style.height = "16px"; p.style.backgroundColor = "#fff";
-        p.style.left = x + "px"; p.style.top = y + "px";
+        p.style.position = "absolute";
+        p.style.width = "8px"; p.style.height = "8px";
+        p.style.backgroundColor = "#d4b185";
+        p.style.borderRadius = "50%"; p.style.boxShadow = "0 0 8px #d4b185";
+        p.style.left = x + "px"; p.style.top = y + "px"; p.style.zIndex = "100";
         container.appendChild(p);
-        const angle = (Math.PI * 2 / 8) * i;
-        const vel = 40 + Math.random() * 30;
-        requestAnimationFrame(() => {
-            p.style.transform = `translate(${Math.cos(angle) * vel}px, ${Math.sin(angle) * vel}px) scale(0)`;
+        const angle = (Math.PI * 2 / 8) * i; const velocity = 50 + Math.random() * 20;
+        setTimeout(() => {
+            p.style.transition = "all 0.6s ease-out";
+            p.style.transform = `translate(${Math.cos(angle) * velocity}px, ${Math.sin(angle) * velocity}px) scale(0)`;
             p.style.opacity = "0";
-        });
+        }, 10);
         setTimeout(() => p.remove(), 600);
     }
 }
 
-function loop() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    Composite.allBodies(world).forEach(body => {
-        if (body.label === "fruit") {
-            const data = fruitData[body.fruitType];
-            // 각 과일 고유의 renderScale 적용
-            const drawSize = data.size * data.renderScale;
-            ctx.save();
-            ctx.translate(body.position.x, body.position.y);
-            ctx.rotate(body.angle);
-            ctx.drawImage(data.img, -drawSize/2, -drawSize/2, drawSize, drawSize);
-            ctx.restore();
-            if (body.position.y < 100 && body.velocity.y < 0.1 && !isClickable && !gameOver) {
-                gameOver = true; alert("GAME OVER! SCORE: " + score); location.reload();
-            }
-        }
+function getRandomType() { return Math.floor(Math.random() * 4); }
+
+function setupEvolutionTree() {
+    const container = document.getElementById("evolution-circle-container");
+    if (!container) return;
+    container.innerHTML = "";
+    const radius = 85; const parentCenter = 110;
+    characterData.forEach((f, i) => {
+        const item = document.createElement("div");
+        item.className = "evo-item";
+        const angleDegree = (i / characterData.length) * 360 - 90;
+        const angleRad = angleDegree * (Math.PI / 180);
+        const x = parentCenter + radius * Math.cos(angleRad);
+        const y = parentCenter + radius * Math.sin(angleRad);
+        item.style.left = `${x}px`; item.style.top = `${y}px`;
+        item.style.transform = "translate(-50%, -50%)";
+        item.style.backgroundImage = `url('${f.image}')`;
+        container.appendChild(item);
     });
-    requestAnimationFrame(loop);
 }
+
+// 치트키 (콘솔용)
+window.setCharacter = (index) => {
+    if (index >= 0 && index < characterData.length) {
+        currentCharacterType = index;
+        updateCursorIcon();
+        console.log(`[Cheat] Changed current character to: ${index}`);
+    }
+};
